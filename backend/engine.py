@@ -22,10 +22,13 @@ def positive_duration(value):
 
 
 def probe(path):
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", "mov", "-show_streams", "-show_format", "-of", "json", str(path)],
-        capture_output=True, text=True,
-    )
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-f", "mov", "-show_streams", "-show_format", "-of", "json", str(path)],
+            capture_output=True, text=True, timeout=60,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise EditingError("Reading this clip took too long. Check that the file is playable.") from error
     if result.returncode:
         raise EditingError("A clip could not be read. Please use a valid MP4 or MOV file.")
     data = json.loads(result.stdout)

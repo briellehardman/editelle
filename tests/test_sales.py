@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from backend.app import choose_sales_plan, create_sales_version, jobs, sales_projects, undo_sales_video
+from backend.app import choose_sales_plan, create_sales_version, jobs, run_sales_job, run_sales_restore, sales_projects, undo_sales_video
 from backend.captions import Word
 from backend.engine import EditingError, probe
 from backend.sales import Moment, analyze, distinct_plan, fit_duration, plan_video, render_video, split_range
@@ -27,6 +27,104 @@ class SalesPlanningTest(unittest.TestCase):
              patch("backend.sales.describe_frame", return_value="A product on a table"):
             _, moments, _ = analyze([Path(temp) / "clip.mp4"], Path(temp), lambda stage, progress: None)
         self.assertTrue(any(moment.start <= word.start and word.end <= moment.end for moment in moments))
+
+    def test_speech_preservation_keeps_words_and_only_removes_confident_fillers(self):
+        info = {"duration": 10, "audio": True, "audio_duration": 10}
+        words = [
+            Word(.1, .4, " Well"), Word(.6, .9, " um", .95), Word(1.1, 1.4, " we"),
+            Word(2, 2.2, " I"), Word(2.4, 2.6, " I"), Word(2.8, 3.1, " think"),
+            Word(5, 5.2, " quiet"), Word(8, 8.3, " done."),
+        ]
+        with tempfile.TemporaryDirectory() as temp, \
+             patch("backend.sales.probe", return_value=info), \
+             patch("backend.sales.transcribe", return_value=(words, "en")), \
+             patch("backend.sales.detect_silence", return_value=[(4, 7)]), \
+             patch("backend.sales.describe_frame") as vision:
+            _, moments, _ = analyze([Path(temp) / "clip.mp4"], Path(temp), lambda stage, progress: None,
+                                    preserve_speech=True)
+        retained = [word.text.strip() for moment in moments for word in moment.words]
+        self.assertEqual(retained, ["Well", "we", "I", "I", "think", "quiet", "done."])
+        self.assertTrue(any(moment.start <= 4.85 and moment.end >= 5.35 for moment in moments))
+        vision.assert_not_called()
+
+    def test_speech_preservation_keeps_entire_clip_if_no_words_are_recognized(self):
+        info = {"duration": 10, "audio": True, "audio_duration": 10}
+        with tempfile.TemporaryDirectory() as temp, \
+             patch("backend.sales.probe", return_value=info), \
+             patch("backend.sales.transcribe", return_value=([], None)), \
+             patch("backend.sales.detect_silence", return_value=[(2, 6)]):
+            _, moments, warnings = analyze([Path(temp) / "clip.mp4"], Path(temp), lambda stage, progress: None,
+                                           preserve_speech=True)
+        self.assertEqual([(moment.start, moment.end) for moment in moments], [(0, 10)])
+        self.assertIn("entire clip was kept", warnings[0])
+
+    def test_preserving_speech_never_selects_or_reorders_moments_for_variations(self):
+        job_id = "sales-test-preserve"
+        moments = [Moment(0, 0, 8, "", []), Moment(0, 9, 20, "", [])]
+        jobs[job_id] = {"status": "queued"}
+        with tempfile.TemporaryDirectory() as temp:
+            def version(project, number, plan, duration, update):
+                return {"version": 1, "duration": 19, "plan": plan, "warnings": [], "words": []}
+            try:
+                with patch("backend.app.analyze", return_value=([{"duration": 20}], moments, [])), \
+                     patch("backend.app.create_sales_version", side_effect=version), \
+                     patch("backend.app.choose_sales_plan") as planner:
+                    run_sales_job(job_id, [Path(temp) / "clip.mp4"], Path(temp), "tiktok", [10, 5], "",
+                                  False, "minimal", True, "preserve")
+                self.assertEqual(sales_projects[job_id]["outputs"][0]["versions"][0]["plan"]["moments"], [0, 1])
+                self.assertEqual(len(jobs[job_id]["videos"]), 1)
+                self.assertIn("Created one video", jobs[job_id]["warnings"][0])
+                planner.assert_not_called()
+            finally:
+                jobs.pop(job_id, None)
+                sales_projects.pop(job_id, None)
+
+    def test_restoring_a_segment_preserves_corrections_and_undo(self):
+        job_id = "sales-test-restore"
+        words = [Word(.2, .8, " one"), Word(1.2, 1.8, " restored"), Word(2.2, 2.8, " three")]
+        moments = [Moment(0, 0, 1, "", words[:1]), Moment(0, 2, 3, "", words[2:])]
+        original = {"version": 1, "duration": 2, "plan": {"moments": [0, 1], "approach": "speech", "warnings": []},
+                    "warnings": [], "words": [{"text": " corrected"}, {"text": " three"}]}
+        project = {"outputs": [{"number": 1, "versions": [original], "current": 0}], "speech_mode": "preserve",
+                   "moments": moments, "source_words": [words], "infos": [{"duration": 3}], "captions": True,
+                   "durations": [None]}
+        jobs[job_id] = {"status": "queued"}
+        sales_projects[job_id] = project
+        try:
+            def version(project, number, plan, duration, update, corrections):
+                self.assertEqual(corrections[(2, 0)], " corrected")
+                self.assertEqual(corrections[(1, 0)], " three")
+                self.assertEqual([word.text for word in project["moments"][2].words], [" one", " restored"])
+                self.assertAlmostEqual(project["moments"][2].end, 1.85)
+                return {"version": 2, "duration": 2.85, "plan": plan, "warnings": [], "words": []}
+            with patch("backend.app.create_sales_version", side_effect=version):
+                run_sales_restore(job_id, 1, 0, 0, 1.5)
+            self.assertEqual(jobs[job_id]["videos"][0]["version"], 2)
+            self.assertAlmostEqual(jobs[job_id]["videos"][0]["segments"][0]["end"], 1.85)
+            self.assertTrue(jobs[job_id]["videos"][0]["can_undo"])
+            self.assertEqual(undo_sales_video(job_id, 1)["videos"][0]["version"], 1)
+        finally:
+            jobs.pop(job_id, None)
+            sales_projects.pop(job_id, None)
+
+    def test_restoration_rejects_overlaps_without_changing_the_video(self):
+        job_id = "sales-test-restore-overlap"
+        moments = [Moment(0, 0, 1, "", []), Moment(0, 2, 3, "", [])]
+        original = {"version": 1, "duration": 2, "plan": {"moments": [0, 1], "approach": "speech", "warnings": []},
+                    "warnings": [], "words": []}
+        project = {"outputs": [{"number": 1, "versions": [original], "current": 0}], "speech_mode": "preserve",
+                   "moments": moments, "source_words": [[]], "infos": [{"duration": 3}], "captions": False}
+        jobs[job_id] = {"status": "queued"}
+        sales_projects[job_id] = project
+        try:
+            with self.assertLogs(level="ERROR"):
+                run_sales_restore(job_id, 1, 0, 0, 2.5)
+            self.assertIn("without overlapping", jobs[job_id]["operation_error"])
+            self.assertEqual(len(project["moments"]), 2)
+            self.assertEqual(project["outputs"][0]["current"], 0)
+        finally:
+            jobs.pop(job_id, None)
+            sales_projects.pop(job_id, None)
 
     def test_rejects_invalid_or_unsupported_local_ai_plans(self):
         moments = [Moment(0, 0, 5, "product", [])]

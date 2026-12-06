@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -124,10 +125,11 @@ def split_range(start, end, words, interval=6):
     return result
 
 
-def analyze(paths, workdir, update, smart_mistakes=True):
+def analyze(paths, workdir, update, smart_mistakes=True, preserve_speech=False, source_words=None):
     infos = [probe(path) for path in paths]
     moments = []
     warnings = []
+    mistake_count = 0
     for index, (path, info) in enumerate(zip(paths, infos)):
         stage = f"Analyzing speech in clip {index + 1} of {len(paths)}"
         base = 2 + 25 * index / len(paths)
@@ -149,10 +151,17 @@ def analyze(paths, workdir, update, smart_mistakes=True):
             )
             fully_silent = len(silence) == 1 and silence[0][0] <= .05 and silence[0][1] >= min(info["duration"], info["audio_duration"]) - .05
             ranges = [(0.0, info["duration"])] if fully_silent else retained_ranges(info["duration"], silence)
+            if preserve_speech and not words:
+                ranges = [(0.0, info["duration"])]
+                warnings.append(f"Clip {index + 1}: no words were recognized, so the entire clip was kept.")
             # Do not let audio-level silence detection cut a recognized word.
             for word in words:
-                if not any(start <= word.start and word.end <= end for start, end in ranges):
-                    ranges.append((max(0, word.start - .1), min(info["duration"], word.end + .1)))
+                padding = .15 if preserve_speech else 0
+                word_start = max(0, word.start - padding)
+                word_end = min(info["duration"], word.end + padding)
+                if not any(start <= word_start and word_end <= end for start, end in ranges):
+                    ranges.append((word_start, word_end) if preserve_speech else
+                                  (max(0, word.start - .1), min(info["duration"], word.end + .1)))
             ranges.sort()
             merged = []
             for start, end in ranges:
@@ -162,24 +171,43 @@ def analyze(paths, workdir, update, smart_mistakes=True):
                     merged.append((start, end))
             ranges = merged
             if smart_mistakes:
-                ranges = subtract_ranges(ranges, mistake_cuts(words, language, info["duration"]))
+                cuts = mistake_cuts(words, language, info["duration"])
+                if preserve_speech:
+                    safe_cuts = []
+                    for cut_start, cut_end in cuts:
+                        removed = [word for word in words if word.start < cut_end and word.end > cut_start]
+                        if (len(removed) == 1 and removed[0].probability >= .9
+                                and re.sub(r"^[^\w]+|[^\w]+$", "", removed[0].text).casefold() in {"um", "uh"}):
+                            safe_cuts.append((cut_start, cut_end))
+                    cuts = safe_cuts
+                before = sum(end - start for start, end in ranges)
+                ranges = subtract_ranges(ranges, cuts)
+                if sum(end - start for start, end in ranges) < before:
+                    mistake_count += 1
                 if language and language != "en":
                     warnings.append(f"Clip {index + 1}: smart speech mistake removal supports English only.")
         else:
             ranges = [(0.0, info["duration"])]
+        if source_words is not None:
+            source_words.append(words)
         for start, end in ranges:
             if end - start < .15:
                 continue
-            for part_start, part_end in split_range(start, end, words):
+            parts = [(start, end)] if preserve_speech else split_range(start, end, words)
+            for part_start, part_end in parts:
                 part_words = [word for word in words if word.start >= part_start and word.end <= part_end]
                 moments.append(Moment(index, part_start, part_end, "", part_words))
     if not moments:
         raise EditingError("No usable footage remained after analysis.")
     if len(moments) > 500:
         raise EditingError("This project has too many separate moments to process. Try fewer or shorter clips.")
-    for index, moment in enumerate(moments):
-        update(f"Inspecting footage: moment {index + 1} of {len(moments)}", 27 + 33 * index / len(moments))
-        moment.description = describe_frame(paths[moment.clip], (moment.start + moment.end) / 2)
+    if preserve_speech:
+        if smart_mistakes and not mistake_count:
+            warnings.append("No high-confidence filler words were removed. Other mistakes may need review.")
+    else:
+        for index, moment in enumerate(moments):
+            update(f"Inspecting footage: moment {index + 1} of {len(moments)}", 27 + 33 * index / len(moments))
+            moment.description = describe_frame(paths[moment.clip], (moment.start + moment.end) / 2)
     return infos, moments, warnings
 
 

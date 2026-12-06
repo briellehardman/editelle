@@ -20,6 +20,11 @@ if [ ! -f .venv/.requirements.sha256 ] || [ "$(cat .venv/.requirements.sha256)" 
   printf '%s\n' "$requirements_hash" > .venv/.requirements.sha256
 fi
 
+if [ -z "${EDITELLE_TAILSCALE_HOST:-}" ] && command -v tailscale >/dev/null 2>&1; then
+  EDITELLE_TAILSCALE_HOST=$(tailscale status --json 2>/dev/null | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
+  export EDITELLE_TAILSCALE_HOST
+fi
+
 ollama=""
 ollama_pid=""
 pull_pid=""
@@ -90,6 +95,9 @@ elif ! ollama_ready; then
 fi
 
 echo "Open http://127.0.0.1:8000 in your browser."
+if [ -n "${EDITELLE_TAILSCALE_HOST:-}" ]; then
+  echo "If Tailscale Serve is configured, open https://$EDITELLE_TAILSCALE_HOST on your devices."
+fi
 .venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 &
 server_pid=$!
 wait "$server_pid"
