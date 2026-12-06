@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from backend.app import jobs, run_job
 from backend.planner import PlanningError, interpret, validate_plan
@@ -27,6 +27,12 @@ class PlanningTest(unittest.TestCase):
     def test_missing_local_model_is_reported(self):
         with patch("urllib.request.OpenerDirector.open", side_effect=URLError("connection refused")):
             with self.assertRaisesRegex(PlanningError, "Local AI is unavailable"):
+                interpret("Reverse the clips")
+
+    def test_downloading_model_is_reported(self):
+        error = HTTPError("http://127.0.0.1:11434/api/chat", 404, "Not Found", {}, None)
+        with patch("urllib.request.OpenerDirector.open", side_effect=error):
+            with self.assertRaisesRegex(PlanningError, "not ready"):
                 interpret("Reverse the clips")
 
     def test_empty_instructions_are_rejected(self):

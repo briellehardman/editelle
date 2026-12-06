@@ -2,6 +2,7 @@ const fileInput = document.querySelector('#video-files');
 const dropZone = document.querySelector('#drop-zone');
 const clipList = document.querySelector('#clip-list');
 const clipCount = document.querySelector('#clip-count');
+const totalDuration = document.querySelector('#total-duration');
 const emptyClips = document.querySelector('#empty-clips');
 const uploadStatus = document.querySelector('#upload-status');
 const preview = document.querySelector('#video-preview');
@@ -32,6 +33,7 @@ const captionWords = document.querySelector('#caption-words');
 const updateCaptionsButton = document.querySelector('#update-captions');
 const captionReviewStatus = document.querySelector('#caption-review-status');
 const engineUrl = 'http://127.0.0.1:8000';
+const maxClips = 20;
 
 if (new URLSearchParams(location.search).get('studio') === 'sales') {
   document.title = 'Sales Studio — Editelle';
@@ -192,6 +194,7 @@ function makeAction(label, text, disabled, action) {
 
 function renderClips(focusClip, focusAction) {
   clipCount.textContent = `${clips.length} ${clips.length === 1 ? 'CLIP' : 'CLIPS'}`;
+  totalDuration.textContent = `Total footage: ${formatDuration(clips.reduce((total, clip) => total + clip.duration, 0))}`;
   emptyClips.hidden = clips.length > 0;
   clipList.replaceChildren();
 
@@ -236,6 +239,7 @@ function renderClips(focusClip, focusAction) {
       }),
       makeAction(`Remove ${clip.file.name}`, '×', processing, () => {
         clips.splice(index, 1);
+        uploadStatus.textContent = 'Clip removed.';
         invalidateResult();
         if (selectedClip === clip) selectClip(clips[Math.min(index, clips.length - 1)] || null);
         URL.revokeObjectURL(clip.url);
@@ -264,6 +268,10 @@ async function addFiles(files) {
   }
   if (importing) {
     uploadStatus.textContent = 'Please wait until your current clips have finished loading.';
+    return;
+  }
+  if (files.length > maxClips - clips.length) {
+    uploadStatus.textContent = `A project can contain at most ${maxClips} clips. Remove clips or choose fewer files; none were added.`;
     return;
   }
   importing = true;
@@ -460,6 +468,9 @@ createButton.addEventListener('click', async () => {
     editStatus.textContent = error instanceof TypeError
       ? 'Editing engine unavailable. Check that the local app is running and try again.'
       : error.message;
+    if (/Ollama|local AI model/i.test(editStatus.textContent)) {
+      editStatus.textContent += ' For basic editing, choose Automatic edit.';
+    }
   } finally {
     processing = false;
     updateControls();
@@ -476,8 +487,8 @@ confirmPlan.addEventListener('click', () => {
 });
 
 async function createVideo(plan) {
-  if (clips.length > 20) {
-    editStatus.textContent = 'Please choose 20 clips or fewer for each video.';
+  if (clips.length > maxClips) {
+    editStatus.textContent = `Please choose ${maxClips} clips or fewer for each video.`;
     return;
   }
   processing = true;

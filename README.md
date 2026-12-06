@@ -10,7 +10,7 @@ The export is an H.264/AAC MP4 (CRF 18, no watermark). The first clip in the cho
 
 **Customize my edit** uses a local Ollama model to interpret a limited set of instructions: reverse the order of all clips, turn captions or smart mistake removal on or off, and choose a caption style. It cannot yet interpret instructions about pacing, duration, footage content, hooks, selling angles, or multiple videos. Review the proposed plan before applying it: the model can miss or misunderstand requests, and only the listed changes will be made. Unsupported requests identified by the model are reported instead of applied.
 
-To use custom instructions, install and start [Ollama](https://ollama.com/download) on the same computer, then run `ollama pull qwen2.5:7b` once (about 4.7 GB). The editor sends the instruction text to Ollama on `127.0.0.1`; footage is not sent to the model. The automatic editing mode does not require Ollama. A model download requires internet access; inference runs locally.
+To use custom instructions, install [Ollama](https://ollama.com/download) on the same computer. `./start.sh` starts it when needed and downloads `qwen2.5:7b` (about 4.7 GB) if missing. The first download needs internet and can take time; basic editing remains available while it runs. If the download fails, check `.tools/ollama-pull.log` and restart the app to retry. The editor sends the instruction text to Ollama on `127.0.0.1`; footage is not sent to the model. The automatic editing mode does not require Ollama, and inference runs locally.
 
 Captions are on by default and can be turned off or set to Minimal, Bold, or Highlighted under **Editing options** before creating the video. Faster Whisper transcribes the edited audio locally, with word timestamps; captions are burned into both preview and download. After creating a captioned video, review and correct words in **Review captions**, then select **Update captions** before downloading. Each corrected box retains its original word timing; clearing a box removes that word. Recognition and timing can vary with speech, noise, and language, so review the result. If no speech is detected, the video is kept without captions and a warning is shown.
 
@@ -26,7 +26,7 @@ From the project directory, start the app with:
 ./start.sh
 ```
 
-The first run creates a virtual environment and installs the Python dependencies. Visit `http://127.0.0.1:8000`, upload clips, and choose **Create My Video**.
+The first run creates a virtual environment and installs the Python dependencies. Visit `http://127.0.0.1:8000`, upload up to 20 clips, and choose **Create My Video**. If Ollama is unavailable, choose **Automatic edit**. If the speech model is also unavailable, turn off both captions and smart mistake removal under **Editing options** to use basic joining and silence removal.
 
 The service binds only to this computer. Clips are sent to the local service, not to a cloud API. Temporary input files are removed after processing. Captioned jobs retain an uncaptioned copy and word timestamps for corrections; these and the output are removed after one hour or when the service stops normally. Temporary audio/video and caption files are used during captioning. A forced shutdown may leave temporary files in the system temp directory. Download the MP4 to keep it. Clips and notes in the browser are cleared on reload. The local service accepts up to 20 clips and 2 GB per job.
 

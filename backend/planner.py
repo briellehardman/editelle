@@ -72,10 +72,10 @@ def interpret(instructions):
         plan = json.loads(data["message"]["content"])
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            raise PlanningError(f"The local AI model is not installed. Run 'ollama pull {MODEL}' and try again.") from error
+            raise PlanningError(f"The local AI model {MODEL} is not ready. It may still be downloading; check .tools/ollama-pull.log or restart Editelle.") from error
         raise PlanningError("The local AI could not create an editing plan. Check Ollama and try again.") from error
     except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise PlanningError("Local AI is unavailable. Start Ollama and try again.") from error
+        raise PlanningError("Local AI is unavailable. Install Ollama if needed, then restart Editelle.") from error
     except (ValueError, KeyError, TypeError) as error:
         raise PlanningError("The local AI returned an invalid editing plan. Please try again.") from error
     return validate_plan(plan)

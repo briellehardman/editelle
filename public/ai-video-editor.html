@@ -36,10 +36,11 @@
         <div class="drop-zone" id="drop-zone">
           <span class="upload-icon" aria-hidden="true">↑</span>
           <p class="drop-title">Drop your videos here</p>
-          <p class="drop-hint">MP4 or MOV · Select multiple files</p>
+          <p class="drop-hint">MP4 or MOV · Up to 20 clips</p>
           <label class="upload-picker"><input id="video-files" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" multiple><span>Choose files <span aria-hidden="true">↗</span></span></label>
         </div>
         <p class="privacy-note"><span aria-hidden="true">✳</span> Clips are processed only by the local engine on your device.</p>
+        <p id="total-duration" class="privacy-note" aria-live="polite">Total footage: 0:00</p>
         <p id="upload-status" class="upload-status" role="status" aria-live="polite"></p>
         <p id="empty-clips" class="empty-clips">Your clips will appear here, ready to arrange.</p>
         <ol id="clip-list" class="clip-list" aria-label="Uploaded clips"></ol>
@@ -74,6 +75,7 @@
             <label><input type="radio" name="edit-mode" value="automatic" checked> Automatic edit</label>
             <label><input type="radio" name="edit-mode" value="custom"> Customize my edit</label>
           </div>
+          <p class="notes-hint">Automatic editing works without Ollama. If the speech model is unavailable, turn off captions and smart mistake removal in Editing options.</p>
           <div id="custom-instructions" hidden>
             <label class="visually-hidden" for="edit-notes">Describe your desired edit</label>
             <textarea id="edit-notes" rows="4" maxlength="2000" placeholder="For example: reverse the clip order and use bold captions."></textarea>
