@@ -63,13 +63,28 @@ if ! ollama_ready && [ -n "$ollama" ]; then
 fi
 
 if ollama_ready && [ -n "$ollama" ]; then
-  if ! OLLAMA_HOST=127.0.0.1:11434 "$ollama" show qwen2.5:7b >/dev/null 2>&1; then
+  missing_models=""
+  for model in qwen2.5:7b qwen2.5vl:3b; do
+    if ! OLLAMA_HOST=127.0.0.1:11434 "$ollama" show "$model" >/dev/null 2>&1; then
+      missing_models="$missing_models $model"
+    fi
+  done
+  if [ -n "$missing_models" ]; then
     mkdir -p .tools
-    echo "Downloading the free local AI model (about 4.7 GB). Basic editing is available while it downloads."
+    echo "Downloading missing free local AI models:$missing_models. Basic editing is available while they download."
     echo "Download progress and errors: .tools/ollama-pull.log"
-    OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 "$ollama" pull qwen2.5:7b >.tools/ollama-pull.log 2>&1 &
+    (
+      for model in $missing_models; do
+        OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 "$ollama" pull "$model" &
+        model_pid=$!
+        trap 'kill "$model_pid" 2>/dev/null || true; exit 143' TERM INT
+        wait "$model_pid" || exit 1
+      done
+    ) >.tools/ollama-pull.log 2>&1 &
     pull_pid=$!
   fi
+elif ollama_ready; then
+  echo "Ollama is running, but its command was not found. Install the local models with Ollama if needed." >&2
 elif ! ollama_ready; then
   echo "Ollama is unavailable. Basic video editing still works; install Ollama for custom instructions." >&2
 fi

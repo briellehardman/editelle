@@ -224,6 +224,57 @@ def remove_mistakes(source, output, cuts, duration, workdir, update):
     )
 
 
+def render_segments(paths, infos, segments, workdir, output, update, smooth_audio=False):
+    if not segments or len(segments) > 500:
+        raise EditingError("The edit must contain between 1 and 500 video segments.")
+    if len(paths) != len(infos) or not infos:
+        raise EditingError("The edit has an invalid source list.")
+    for index, start, end in segments:
+        if (
+            not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(paths)
+            or not isinstance(start, (int, float)) or not isinstance(end, (int, float))
+            or not math.isfinite(start) or not math.isfinite(end)
+            or start < 0 or end > infos[index]["duration"] or end - start < 0.05
+        ):
+            raise EditingError("The edit contains an invalid video segment.")
+    target_width = max(2, infos[0]["width"] // 2 * 2)
+    target_height = max(2, infos[0]["height"] // 2 * 2)
+    fps = infos[0]["fps"]
+    filters = []
+    inputs = []
+    for number, (index, start, end) in enumerate(segments):
+        duration = end - start
+        filters.append(
+            f"[{index}:v:0]trim=start={start:.6f}:end={end:.6f},setpts=PTS-STARTPTS,"
+            f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps:.6f},format=yuv420p[v{number}]"
+        )
+        if infos[index]["audio"]:
+            audio = f"[{index}:a:0]atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=duration={duration:.6f}"
+            if smooth_audio:
+                audio += f",afade=t=in:st=0:d=0.015,afade=t=out:st={duration - 0.015:.6f}:d=0.015"
+        else:
+            audio = f"anullsrc=r=48000:cl=stereo,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS"
+        filters.append(f"{audio}[a{number}]")
+        inputs.append(f"[v{number}][a{number}]")
+    filters.append(f"{''.join(inputs)}concat=n={len(segments)}:v=1:a=1[outv][outa]")
+    graph = workdir / "filters.txt"
+    graph.write_text(";\n".join(filters), encoding="utf-8")
+    arguments = []
+    for path in paths:
+        arguments.extend(["-protocol_whitelist", "file,pipe", "-f", "mov", "-i", str(path)])
+    edited_length = sum(end - start for _, start, end in segments)
+    run_ffmpeg(
+        ["-v", "error", *arguments, "-filter_complex_script", str(graph), "-map", "[outv]", "-map", "[outa]",
+         "-map_chapters", "-1",
+         "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "aac", "-b:a", "192k",
+         "-movflags", "+faststart", "-y", str(output)],
+        edited_length,
+        update,
+        workdir / "encode.log",
+    )
+
+
 def edit(paths, workdir, update, captions=False, caption_style="minimal", smart_mistakes=True):
     if caption_style not in {"minimal", "bold", "highlighted"}:
         raise EditingError("Please choose a valid caption style.")
@@ -259,41 +310,11 @@ def edit(paths, workdir, update, captions=False, caption_style="minimal", smart_
     segments = [(index, start, end) for index, ranges in enumerate(plans) for start, end in ranges]
     if len(segments) > 500:
         raise EditingError("These clips contain too many separate pauses to process at once. Try fewer clips.")
-    target_width = max(2, infos[0]["width"] // 2 * 2)
-    target_height = max(2, infos[0]["height"] // 2 * 2)
-    fps = infos[0]["fps"]
-    filters = []
-    inputs = []
-    for number, (index, start, end) in enumerate(segments):
-        duration = end - start
-        filters.append(
-            f"[{index}:v:0]trim=start={start:.6f}:end={end:.6f},setpts=PTS-STARTPTS,"
-            f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-            f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps:.6f},format=yuv420p[v{number}]"
-        )
-        if infos[index]["audio"]:
-            audio = f"[{index}:a:0]atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=duration={duration:.6f}"
-        else:
-            audio = f"anullsrc=r=48000:cl=stereo,atrim=duration={duration:.6f},asetpts=PTS-STARTPTS"
-        filters.append(f"{audio}[a{number}]")
-        inputs.append(f"[v{number}][a{number}]")
-    filters.append(f"{''.join(inputs)}concat=n={len(segments)}:v=1:a=1[outv][outa]")
-    graph = workdir / "filters.txt"
-    graph.write_text(";\n".join(filters), encoding="utf-8")
     output = workdir / "edited.mp4"
     initial_output = workdir / "pre-smart.mp4" if smart_mistakes else (workdir / "uncaptioned.mp4" if captions else output)
-    arguments = []
-    for path in paths:
-        arguments.extend(["-protocol_whitelist", "file,pipe", "-f", "mov", "-i", str(path)])
-    edited_length = sum(end - start for _, start, end in segments)
-    run_ffmpeg(
-        ["-v", "error", *arguments, "-filter_complex_script", str(graph), "-map", "[outv]", "-map", "[outa]",
-         "-map_chapters", "-1",
-         "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "aac", "-b:a", "192k",
-         "-movflags", "+faststart", "-y", str(initial_output)],
-        edited_length,
+    render_segments(
+        paths, infos, segments, workdir, initial_output,
         lambda progress: update("Creating your video", analysis_limit + progress * ((45 - analysis_limit) if smart_mistakes else (45 if captions else 69))),
-        workdir / "encode.log",
     )
     cuts = []
     if smart_mistakes:

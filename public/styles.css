@@ -348,6 +348,18 @@ body { padding-left: 232px; background: #f5f5f0; }
 .caption-words label { display: grid; gap: 5px; min-width: 0; color: #78866f; font-size: 10px; }
 .caption-words input { min-width: 0; width: 100%; padding: 8px; border: 1px solid #dfe5da; border-radius: 3px; background: #f8faf6; color: var(--charcoal); font-size: 12px; }
 .caption-review button:disabled { opacity: .5; cursor: not-allowed; }
+.sales-options { display: grid; gap: 12px; margin: 18px 0 22px; }
+.sales-options > label, #sales-durations > div { display: grid; gap: 6px; color: #4c5946; font-size: 12px; font-weight: 600; }
+#sales-durations { display: grid; gap: 12px; }
+#sales-durations label { display: grid; gap: 6px; }
+.sales-options select, .sales-options input { width: 100%; padding: 9px 10px; border: 1px solid #dfe5da; border-radius: 3px; background: #f8faf6; color: var(--charcoal); font: inherit; }
+.sales-options .notes-hint { margin: 0; }
+.sales-results { margin-top: 24px; padding-top: 22px; border-top: 1px solid #e0e5dc; }
+.sales-results h3, .sales-video h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.sales-video { margin-top: 16px; padding: 16px; border: 1px solid #e0e5dc; border-radius: 4px; background: #f8faf6; }
+.sales-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.sales-video textarea { display: block; width: 100%; min-height: 64px; margin-top: 16px; padding: 10px; border: 1px solid #dfe5da; border-radius: 3px; background: #fcfcf9; color: var(--charcoal); font: inherit; font-size: 12px; resize: vertical; }
+.sales-video .editor-secondary:disabled { opacity: .5; cursor: not-allowed; }
 
 @media (max-width: 900px) {
   body { padding-left: 0; }

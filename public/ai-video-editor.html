@@ -28,7 +28,7 @@
       <h1><span id="studio-name">Creative</span> <em>Studio.</em></h1>
       <p id="studio-intro" class="tool-intro">For food reviews, vlogs, and everyday stories.</p>
       <p class="editor-intro">Upload clips, create your video, then preview and download.</p>
-      <p class="editor-intro studio-limits">Both studios currently join clips, trim pauses, and remove some speech hesitations locally. Automatic moment selection and product-specific editing are not yet available.</p>
+      <p id="studio-limits" class="editor-intro studio-limits">Creative Studio joins clips, trims pauses, and removes some speech hesitations locally. Automatic moment selection is not yet available.</p>
     </div>
     <div class="editor-layout">
       <section class="editor-panel clips-panel" aria-labelledby="clips-heading">
@@ -60,6 +60,13 @@
             <button type="button" class="editor-secondary" id="show-edited">Preview edited video</button>
             <a class="button button-dark download-button" id="download-video" download="editelle-video.mp4">Download MP4 <span aria-hidden="true">↓</span></a>
           </div>
+          <section id="sales-results" class="sales-results" aria-labelledby="sales-results-heading" hidden>
+            <h3 id="sales-results-heading">Your videos</h3>
+            <p id="sales-warnings" class="notes-hint" role="status"></p>
+            <div id="sales-video-list"></div>
+            <a id="sales-download-all" class="editor-secondary" download="editelle-sales-batch.zip">Download all videos ↓</a>
+            <p class="notes-hint">Projects and previous versions are kept locally for one hour after the last edit, or until the app stops.</p>
+          </section>
           <section id="caption-review" class="caption-review" aria-labelledby="caption-review-heading" hidden>
             <h3 id="caption-review-heading">Review captions</h3>
             <p>Correct any word below, then update the video. Each box keeps its original timing; clear a box to remove that word.</p>
@@ -71,15 +78,32 @@
         <section class="editor-panel edit-panel" aria-labelledby="edit-heading">
           <p class="editor-kicker">03 / YOUR VISION</p>
           <h2 id="edit-heading">Choose your edit</h2>
+          <div id="sales-options" class="sales-options" hidden>
+            <label for="sales-platform">Platform
+              <select id="sales-platform">
+                <option value="tiktok">TikTok Shop</option>
+                <option value="amazon">Amazon Influencer</option>
+                <option value="ugc">UGC</option>
+                <option value="sponsored">Sponsored content</option>
+              </select>
+            </label>
+            <label for="sales-count">Number of videos
+              <select id="sales-count">
+                <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+              </select>
+            </label>
+            <div id="sales-durations"></div>
+            <p class="notes-hint">The AI samples video frames and transcribes speech locally. Review every edit: recognition and visual descriptions can be inaccurate.</p>
+          </div>
           <div class="edit-modes">
-            <label><input type="radio" name="edit-mode" value="automatic" checked> Automatic edit</label>
+            <label><input type="radio" name="edit-mode" value="automatic" checked> <span id="automatic-mode-label">Automatic edit</span></label>
             <label><input type="radio" name="edit-mode" value="custom"> Customize my edit</label>
           </div>
-          <p class="notes-hint">Automatic editing works without Ollama. If the speech model is unavailable, turn off captions and smart mistake removal in Editing options.</p>
+          <p id="automatic-hint" class="notes-hint">Automatic editing works without Ollama. If the speech model is unavailable, turn off captions and smart mistake removal in Editing options.</p>
           <div id="custom-instructions" hidden>
             <label class="visually-hidden" for="edit-notes">Describe your desired edit</label>
             <textarea id="edit-notes" rows="4" maxlength="2000" placeholder="For example: reverse the clip order and use bold captions."></textarea>
-            <p class="notes-hint">Local AI can reverse all clips and change captions or smart mistake removal. Other requests are not supported yet. Requires Ollama and the qwen2.5:7b model.</p>
+            <p id="custom-hint" class="notes-hint">Local AI can reverse all clips and change captions or smart mistake removal. Other requests are not supported yet. Requires Ollama and the qwen2.5:7b model.</p>
             <div id="plan-review" hidden>
               <p id="plan-summary" class="notes-hint"></p>
               <p class="notes-hint">Only the listed changes will be applied. AI can miss or misunderstand instructions; check this plan before continuing.</p>
@@ -106,6 +130,7 @@
             </div>
           </details>
           <div class="create-row"><button type="button" class="button button-dark create-button" id="create-video" disabled>Create My Video <span aria-hidden="true">↗</span></button></div>
+          <button type="button" id="sales-basic-edit" class="editor-secondary" hidden>Use basic single-video edit instead</button>
           <p id="engine-status" class="engine-status" role="status" aria-live="polite">Checking the local editing engine…</p>
           <button type="button" id="check-engine" class="editor-secondary" hidden>Check connection</button>
           <progress id="edit-progress" max="100" value="0" aria-label="Video processing progress" hidden></progress>

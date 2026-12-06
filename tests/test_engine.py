@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend.captions import Word
-from backend.engine import edit, mistake_cuts, probe, render_captions, retained_ranges
+from backend.engine import EditingError, edit, mistake_cuts, probe, render_captions, render_segments, retained_ranges
 
 
 class SilenceRangesTest(unittest.TestCase):
@@ -40,6 +40,39 @@ class SilenceRangesTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg and ffprobe required")
 class EditingIntegrationTest(unittest.TestCase):
+    def test_render_selected_source_segments_in_requested_order(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            sources = [directory / "red.mp4", directory / "blue.mp4"]
+            for path, color in zip(sources, ("red", "blue")):
+                subprocess.run([
+                    "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={color}:s=160x90:r=25:d=3",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", str(path),
+                ], check=True)
+            infos = [probe(path) for path in sources]
+            output = directory / "selected.mp4"
+            render_segments(sources, infos, [(1, 1, 2), (0, 0, 1)], directory, output, lambda value: None)
+            self.assertAlmostEqual(probe(output)["container_duration"], 2, delta=.1)
+            for time, expected_channel in [(0.2, 2), (1.2, 0)]:
+                frame = subprocess.check_output([
+                    "ffmpeg", "-v", "error", "-ss", str(time), "-i", str(output),
+                    "-frames:v", "1", "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+                ])
+                self.assertGreater(frame[expected_channel], frame[2 - expected_channel])
+
+    def test_render_rejects_out_of_bounds_segments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            source = directory / "source.mp4"
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=160x90:r=25:d=1",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", str(source),
+            ], check=True)
+            info = probe(source)
+            for segments in ([], [(1, 0, .5)], [(0, -.1, .5)], [(0, 0, 2)], [(0, 0, float("nan"))]):
+                with self.subTest(segments=segments), self.assertRaises(EditingError):
+                    render_segments([source], [info], segments, directory, directory / "result.mp4", lambda value: None)
+
     def test_smart_edit_cuts_audio_and_retranscribes_for_captions(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
