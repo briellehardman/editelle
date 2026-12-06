@@ -6,6 +6,8 @@ import subprocess
 from fractions import Fraction
 from pathlib import Path
 
+from backend.captions import CaptionError, transcribe, write_ass
+
 
 class EditingError(Exception):
     pass
@@ -76,11 +78,11 @@ def retained_ranges(duration, silence):
     return ranges or [(0.0, duration)]
 
 
-def run_ffmpeg(command, duration, on_progress, log_path):
+def run_ffmpeg(command, duration, on_progress, log_path, cwd=None):
     with log_path.open("w+", encoding="utf-8") as log:
         process = subprocess.Popen(
             ["ffmpeg", "-hide_banner", "-nostdin", "-progress", "pipe:1", "-nostats", *command],
-            stdout=subprocess.PIPE, stderr=log, text=True,
+            stdout=subprocess.PIPE, stderr=log, text=True, cwd=cwd,
         )
         for line in process.stdout:
             if line.startswith("out_time_us="):
@@ -118,7 +120,114 @@ def detect_silence(path, duration, on_progress, log_path):
     return silence
 
 
-def edit(paths, workdir, update):
+def render_captions(workdir, words, style, output, update):
+    source = workdir / "uncaptioned.mp4"
+    info = probe(source)
+    subtitle_file = workdir / "captions.ass"
+    try:
+        write_ass(subtitle_file, [word for word in words if word.text.strip()], info["width"], info["height"], style)
+        try:
+            run_ffmpeg(
+                ["-v", "error", "-i", str(source), "-vf", "ass=captions.ass",
+                 "-map_chapters", "-1",
+                 "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "copy",
+                 "-movflags", "+faststart", "-y", str(output)],
+                info["container_duration"], update, workdir / "captions.log", cwd=workdir,
+            )
+        except EditingError as error:
+            raise EditingError("Could not add captions. Make sure FFmpeg includes the libass subtitle filter.") from error
+    finally:
+        subtitle_file.unlink(missing_ok=True)
+
+
+def mistake_cuts(words, language, duration):
+    if language != "en":
+        return []
+    cuts = []
+    repeated_starters = {"i", "we", "you", "he", "she", "it", "they", "the", "a", "to"}
+
+    def normalized(word):
+        return re.sub(r"^[^\w]+|[^\w]+$", "", word.text, flags=re.UNICODE).casefold()
+
+    for index in range(1, len(words) - 1):
+        previous, word, following = words[index - 1:index + 2]
+        text, next_text = normalized(word), normalized(following)
+        if index + 3 < len(words):
+            second, restart, restarted_second = words[index + 1:index + 4]
+            restarted_phrase = (
+                text in {"i", "we"}
+                and second.text.rstrip().endswith(("-", "—", "–"))
+                and normalized(restart) == text
+                and normalized(second) == normalized(restarted_second)
+                and all(part.probability >= 0.7 for part in (word, second, restart, restarted_second))
+                and second.end - word.start <= 0.9
+                and 0 <= restart.start - second.end <= 0.5
+                and word.start - previous.end >= 0.06
+                and restart.start - second.end >= 0.08
+            )
+            if restarted_phrase:
+                start = max(previous.end + 0.06, word.start - 0.04)
+                end = min(restart.start - 0.08, second.end + 0.04)
+                if start >= 0.15 and duration - end >= 0.15 and end - start >= 0.08 and (not cuts or start - cuts[-1][1] >= 0.15):
+                    cuts.append((start, end))
+                continue
+        if word.probability < 0.7 or following.probability < 0.7 or not 0.10 <= word.end - word.start <= 0.9:
+            continue
+        if any(mark in word.text for mark in ("?", "!", "？", "！")):
+            continue
+        filler = text in {"um", "uh"} and next_text not in {"huh", "hmm", "hum"}
+        repetition = text in repeated_starters and text == next_text and following.start - word.end <= 0.4
+        fragment = word.text.rstrip().endswith(("-", "—", "–")) and len(text) >= 2 and len(next_text) > len(text) and next_text.startswith(text)
+        if not (filler or repetition or fragment):
+            continue
+        if word.start - previous.end < 0.06 or following.start - word.end < 0.08:
+            continue
+        if filler and (word.start - previous.end > 1.5 or following.start - word.end > 1.0):
+            continue
+        start = max(previous.end + 0.06, word.start - 0.04)
+        end = min(following.start - 0.08, word.end + 0.04)
+        if start >= 0.15 and duration - end >= 0.15 and end - start >= 0.08 and (not cuts or start - cuts[-1][1] >= 0.15):
+            cuts.append((start, end))
+    return cuts
+
+
+def remove_mistakes(source, output, cuts, duration, workdir, update):
+    ranges = []
+    cursor = 0.0
+    for start, end in cuts:
+        ranges.append((cursor, start))
+        cursor = end
+    if duration - cursor < 0.15:
+        raise EditingError("The detected edit is too close to the end of the video. Try disabling smart mistake removal.")
+    ranges.append((cursor, duration))
+    if len(ranges) > 500:
+        raise EditingError("Too many speech edits were detected. Try fewer clips.")
+    filters = []
+    inputs = []
+    for index, (start, end) in enumerate(ranges):
+        length = end - start
+        filters.append(f"[0:v:0]trim=start={start:.6f}:end={end:.6f},setpts=PTS-STARTPTS[v{index}]")
+        filters.append(
+            f"[0:a:0]atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:st=0:d=0.015,afade=t=out:st={length - 0.015:.6f}:d=0.015[a{index}]"
+        )
+        inputs.append(f"[v{index}][a{index}]")
+    filters.append(f"{''.join(inputs)}concat=n={len(ranges)}:v=1:a=1[outv][outa]")
+    graph = workdir / "mistake-filters.txt"
+    graph.write_text(";\n".join(filters), encoding="utf-8")
+    run_ffmpeg(
+        ["-v", "error", "-i", str(source), "-filter_complex_script", str(graph), "-map", "[outv]", "-map", "[outa]",
+         "-map_chapters", "-1",
+         "-r", f"{probe(source)['fps']:.6f}", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "aac", "-b:a", "192k",
+         "-movflags", "+faststart", "-y", str(output)],
+        sum(end - start for start, end in ranges), update, workdir / "mistakes.log",
+    )
+
+
+def edit(paths, workdir, update, captions=False, caption_style="minimal", smart_mistakes=True):
+    if caption_style not in {"minimal", "bold", "highlighted"}:
+        raise EditingError("Please choose a valid caption style.")
+    analysis_limit = 15 if smart_mistakes else (20 if captions else 30)
     update("Analyzing clips", 0)
     infos = [probe(path) for path in paths]
     original_duration = sum(info["duration"] for info in infos)
@@ -130,7 +239,7 @@ def edit(paths, workdir, update):
         if info["audio"]:
             silence = detect_silence(
                 path, duration,
-                lambda progress: update("Analyzing clips", 30 * (elapsed + progress * duration) / original_duration),
+                lambda progress: update("Analyzing clips", analysis_limit * (elapsed + progress * duration) / original_duration),
                 workdir / f"analysis-{index}.log",
             )
             fully_silent = (
@@ -145,7 +254,7 @@ def edit(paths, workdir, update):
             warnings.append(f"Clip {index + 1} has no audio and was kept intact.")
         plans.append(ranges)
         elapsed += duration
-        update("Analyzing clips", 30 * elapsed / original_duration)
+        update("Analyzing clips", analysis_limit * elapsed / original_duration)
 
     segments = [(index, start, end) for index, ranges in enumerate(plans) for start, end in ranges]
     if len(segments) > 500:
@@ -172,14 +281,61 @@ def edit(paths, workdir, update):
     graph = workdir / "filters.txt"
     graph.write_text(";\n".join(filters), encoding="utf-8")
     output = workdir / "edited.mp4"
+    initial_output = workdir / "pre-smart.mp4" if smart_mistakes else (workdir / "uncaptioned.mp4" if captions else output)
     arguments = []
     for path in paths:
         arguments.extend(["-protocol_whitelist", "file,pipe", "-f", "mov", "-i", str(path)])
     edited_length = sum(end - start for _, start, end in segments)
     run_ffmpeg(
         ["-v", "error", *arguments, "-filter_complex_script", str(graph), "-map", "[outv]", "-map", "[outa]",
+         "-map_chapters", "-1",
          "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-c:a", "aac", "-b:a", "192k",
-         "-movflags", "+faststart", "-y", str(output)],
-        edited_length, lambda progress: update("Creating your video", 30 + progress * 69), workdir / "encode.log",
+         "-movflags", "+faststart", "-y", str(initial_output)],
+        edited_length,
+        lambda progress: update("Creating your video", analysis_limit + progress * ((45 - analysis_limit) if smart_mistakes else (45 if captions else 69))),
+        workdir / "encode.log",
     )
-    return original_duration, probe(output)["container_duration"], warnings
+    cuts = []
+    if smart_mistakes:
+        try:
+            duration = probe(initial_output)["container_duration"]
+            detected, language = transcribe(
+                initial_output, duration,
+                lambda stage, progress: update("Finding speech mistakes", 45 + (progress - 65)),
+                detect_mistakes=True,
+            )
+            cuts = mistake_cuts(detected, language, duration)
+            target = workdir / "uncaptioned.mp4" if captions else output
+            if cuts:
+                remove_mistakes(initial_output, target, cuts, duration, workdir, lambda progress: update("Removing speech mistakes", 60 + progress * 15))
+            else:
+                initial_output.replace(target)
+                update("No confident speech mistakes found", 75)
+            if language and language != "en":
+                warnings.append("Smart mistake removal currently supports English speech only; the speech was kept.")
+            initial_output = target
+        except CaptionError as error:
+            raise EditingError(str(error)) from error
+        finally:
+            (workdir / "pre-smart.mp4").unlink(missing_ok=True)
+    words = []
+    if captions:
+        keep_source = False
+        try:
+            duration = probe(initial_output)["container_duration"]
+            words, _ = transcribe(
+                initial_output, duration,
+                (lambda stage, progress: update(stage, 75 + (progress - 65))) if smart_mistakes else update,
+            )
+            if words:
+                render_captions(workdir, words, caption_style, output, lambda progress: update("Adding captions", (90 + progress * 9) if smart_mistakes else (80 + progress * 19)))
+                keep_source = True
+            else:
+                warnings.append("No speech was detected, so this video has no captions.")
+                initial_output.replace(output)
+        except CaptionError as error:
+            raise EditingError(str(error)) from error
+        finally:
+            if not keep_source:
+                initial_output.unlink(missing_ok=True)
+    return original_duration, probe(output)["container_duration"], warnings, words, cuts

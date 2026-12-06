@@ -18,7 +18,32 @@ const durationSummary = document.querySelector('#duration-summary');
 const resultWarnings = document.querySelector('#result-warnings');
 const showEditedButton = document.querySelector('#show-edited');
 const downloadVideo = document.querySelector('#download-video');
+const captionsEnabled = document.querySelector('#captions-enabled');
+const captionStyle = document.querySelector('#caption-style');
+const smartMistakes = document.querySelector('#smart-mistakes');
+const editModes = document.querySelectorAll('input[name="edit-mode"]');
+const editNotes = document.querySelector('#edit-notes');
+const customInstructions = document.querySelector('#custom-instructions');
+const planReview = document.querySelector('#plan-review');
+const planSummary = document.querySelector('#plan-summary');
+const confirmPlan = document.querySelector('#confirm-plan');
+const captionReview = document.querySelector('#caption-review');
+const captionWords = document.querySelector('#caption-words');
+const updateCaptionsButton = document.querySelector('#update-captions');
+const captionReviewStatus = document.querySelector('#caption-review-status');
 const engineUrl = 'http://127.0.0.1:8000';
+
+if (new URLSearchParams(location.search).get('studio') === 'sales') {
+  document.title = 'Sales Studio — Editelle';
+  document.querySelector('#studio-name').textContent = 'Sales';
+  document.querySelector('#studio-intro').textContent = 'For product, UGC, and sponsored footage.';
+  const creativeNav = document.querySelector('#nav-creative');
+  const salesNav = document.querySelector('#nav-sales');
+  creativeNav.classList.remove('active');
+  creativeNav.removeAttribute('aria-current');
+  salesNav.classList.add('active');
+  salesNav.setAttribute('aria-current', 'page');
+}
 
 const clips = [];
 let selectedClip = null;
@@ -28,19 +53,42 @@ let engineAvailable = false;
 let editedUrl = null;
 let showingEdited = false;
 let downloading = false;
+let currentJobId = null;
+let captionDirty = false;
+let pendingPlan = null;
 
 function updateControls() {
   fileInput.disabled = importing || processing;
+  captionsEnabled.disabled = processing;
+  smartMistakes.disabled = processing;
+  editModes.forEach((mode) => { mode.disabled = processing; });
+  editNotes.disabled = processing;
+  confirmPlan.disabled = processing;
+  captionStyle.disabled = processing || !captionsEnabled.checked;
   createButton.disabled = !engineAvailable || !clips.length || importing || processing;
+  updateCaptionsButton.disabled = processing || !captionDirty;
+  captionWords.querySelectorAll('input').forEach((input) => { input.disabled = processing; });
+  downloadVideo.setAttribute('aria-disabled', String(processing || captionDirty));
 }
 
-function invalidateResult() {
+function clearPlan() {
+  pendingPlan = null;
+  planReview.hidden = true;
+}
+
+function invalidateResult(message = 'Clips changed. Create a new video to update your edit.') {
+  clearPlan();
   if (!editedUrl) return;
   editedUrl = null;
+  currentJobId = null;
+  captionDirty = false;
   resultPanel.hidden = true;
+  captionReview.hidden = true;
+  captionWords.replaceChildren();
   progressBar.hidden = true;
-  editStatus.textContent = 'Clips changed. Create a new video to update your edit.';
+  editStatus.textContent = message;
   if (showingEdited) selectClip(clips[0] || null);
+  updateControls();
 }
 
 function formatDuration(duration) {
@@ -314,7 +362,120 @@ function showEdited() {
   renderClips();
 }
 
+function renderCaptionWords(words) {
+  captionWords.replaceChildren();
+  words.forEach((word, index) => {
+    const label = document.createElement('label');
+    const time = document.createElement('span');
+    const input = document.createElement('input');
+    time.textContent = formatExactDuration(word.start);
+    input.type = 'text';
+    input.maxLength = 200;
+    input.value = word.text.trim();
+    input.setAttribute('aria-label', `Caption word ${index + 1} at ${time.textContent}`);
+    input.addEventListener('input', () => {
+      captionDirty = true;
+      captionReviewStatus.textContent = 'Changes are not in the preview or download yet. Select Update captions.';
+      updateControls();
+    });
+    label.append(time, input);
+    captionWords.append(label);
+  });
+  captionReview.hidden = words.length === 0;
+  captionReviewStatus.textContent = '';
+  captionDirty = false;
+  updateControls();
+}
+
+async function waitForJob(jobId) {
+  let result;
+  do {
+    result = await responseJson(await fetch(`${engineUrl}/api/jobs/${jobId}`));
+    progressBar.value = result.progress;
+    editStatus.textContent = `${result.stage} · ${Math.round(result.progress)}%`;
+    if (result.status === 'failed') throw new Error(result.error);
+    if (result.status !== 'complete') await new Promise((resolve) => setTimeout(resolve, 750));
+  } while (result.status !== 'complete');
+  if (result.caption_error) throw new Error(result.caption_error);
+  return result;
+}
+
+function setEditedResult(jobId, result) {
+  if (!Array.isArray(result.words) || !Number.isInteger(result.caption_revision) || !Number.isInteger(result.mistakes_removed)
+      || typeof result.smart_mistakes_used !== 'boolean' || !Array.isArray(result.applied_instructions)) {
+    throw new Error('The local editing engine needs an update. Restart Editelle and create your video again.');
+  }
+  currentJobId = jobId;
+  editedUrl = `${engineUrl}/api/jobs/${jobId}/video?revision=${result.caption_revision}`;
+  durationSummary.textContent = `Original: ${formatExactDuration(result.original_duration)}  ·  Edited: ${formatExactDuration(result.edited_duration)}`;
+  const mistakes = result.smart_mistakes_used
+    ? `${result.mistakes_removed} ${result.mistakes_removed === 1 ? 'speech edit' : 'speech edits'} made. Review the result; turn off smart mistake removal and create again to restore them.`
+    : '';
+  const instructions = result.applied_instructions.length ? `Applied: ${result.applied_instructions.join(', ')}.` : '';
+  resultWarnings.textContent = [instructions, mistakes, ...result.warnings].filter(Boolean).join(' ');
+  downloadVideo.href = `${editedUrl}&download=true`;
+  resultPanel.hidden = false;
+  renderCaptionWords(result.words);
+  showEdited();
+}
+
 createButton.addEventListener('click', async () => {
+  const custom = document.querySelector('input[name="edit-mode"]:checked').value === 'custom';
+  if (custom && !editNotes.value.trim()) {
+    editStatus.textContent = 'Enter your editing instructions first.';
+    editNotes.focus();
+    return;
+  }
+  if (!custom) {
+    await createVideo(null);
+    return;
+  }
+  processing = true;
+  pendingPlan = null;
+  planReview.hidden = true;
+  editStatus.textContent = 'Understanding your instructions locally…';
+  updateControls();
+  renderClips();
+  try {
+    const plan = await responseJson(await fetch(`${engineUrl}/api/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instructions: editNotes.value.trim() }),
+    }));
+    const changes = [];
+    if (plan.order === 'reverse') changes.push('Reverse all clips');
+    if (plan.captions !== 'unchanged') changes.push(`Turn captions ${plan.captions}`);
+    if (plan.caption_style !== 'unchanged') changes.push(`Use ${plan.caption_style} captions`);
+    if (plan.smart_mistakes !== 'unchanged') changes.push(`Turn smart mistake removal ${plan.smart_mistakes}`);
+    if (!changes.length) throw new Error('No supported edit was identified. Try a more specific instruction.');
+    if (plan.order === 'reverse' && clips.length < 2) throw new Error('At least two clips are needed to reverse their order.');
+    if (plan.caption_style !== 'unchanged' && (plan.captions === 'off' || (plan.captions === 'unchanged' && !captionsEnabled.checked))) {
+      throw new Error('Turn captions on to use a caption style.');
+    }
+    pendingPlan = plan;
+    planSummary.textContent = `Proposed changes: ${changes.join('; ')}.`;
+    planReview.hidden = false;
+    editStatus.textContent = 'Review the proposed changes before creating your video.';
+  } catch (error) {
+    editStatus.textContent = error instanceof TypeError
+      ? 'Editing engine unavailable. Check that the local app is running and try again.'
+      : error.message;
+  } finally {
+    processing = false;
+    updateControls();
+    renderClips();
+  }
+});
+
+confirmPlan.addEventListener('click', () => {
+  if (!pendingPlan) return;
+  const plan = pendingPlan;
+  pendingPlan = null;
+  planReview.hidden = true;
+  createVideo(plan);
+});
+
+async function createVideo(plan) {
   if (clips.length > 20) {
     editStatus.textContent = 'Please choose 20 clips or fewer for each video.';
     return;
@@ -323,6 +484,10 @@ createButton.addEventListener('click', async () => {
   updateControls();
   renderClips();
   resultPanel.hidden = true;
+  captionReview.hidden = true;
+  captionWords.replaceChildren();
+  currentJobId = null;
+  captionDirty = false;
   editedUrl = null;
   if (showingEdited) selectClip(clips[0] || null);
   progressBar.hidden = false;
@@ -331,21 +496,13 @@ createButton.addEventListener('click', async () => {
   try {
     const form = new FormData();
     clips.forEach((clip) => form.append('files', clip.file));
+    form.append('captions', String(captionsEnabled.checked));
+    form.append('caption_style', captionStyle.value);
+    form.append('smart_mistakes', String(smartMistakes.checked));
+    if (plan) form.append('plan', JSON.stringify(plan));
     const job = await responseJson(await fetch(`${engineUrl}/api/jobs`, { method: 'POST', body: form }));
-    let result;
-    do {
-      result = await responseJson(await fetch(`${engineUrl}/api/jobs/${job.id}`));
-      progressBar.value = result.progress;
-      editStatus.textContent = `${result.stage} · ${Math.round(result.progress)}%`;
-      if (result.status === 'failed') throw new Error(result.error);
-      if (result.status !== 'complete') await new Promise((resolve) => setTimeout(resolve, 750));
-    } while (result.status !== 'complete');
-    editedUrl = `${engineUrl}/api/jobs/${job.id}/video`;
-    durationSummary.textContent = `Original: ${formatExactDuration(result.original_duration)}  ·  Edited: ${formatExactDuration(result.edited_duration)}`;
-    resultWarnings.textContent = result.warnings.join(' ');
-    downloadVideo.href = `${editedUrl}?download=true`;
-    resultPanel.hidden = false;
-    showEdited();
+    const result = await waitForJob(job.id);
+    setEditedResult(job.id, result);
   } catch (error) {
     progressBar.hidden = true;
     editStatus.textContent = error instanceof TypeError
@@ -361,21 +518,70 @@ createButton.addEventListener('click', async () => {
     updateControls();
     renderClips();
   }
+}
+
+updateCaptionsButton.addEventListener('click', async () => {
+  if (!currentJobId || !captionDirty || processing) return;
+  const texts = Array.from(captionWords.querySelectorAll('input'), (input) => input.value);
+  processing = true;
+  updateControls();
+  renderClips();
+  progressBar.hidden = false;
+  progressBar.removeAttribute('value');
+  captionReviewStatus.textContent = 'Updating the preview and download…';
+  try {
+    const job = await responseJson(await fetch(`${engineUrl}/api/jobs/${currentJobId}/captions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texts }),
+    }));
+    const result = await waitForJob(job.id);
+    setEditedResult(job.id, result);
+    captionReviewStatus.textContent = 'Captions updated in the preview and download.';
+  } catch (error) {
+    progressBar.hidden = true;
+    captionReviewStatus.textContent = error instanceof TypeError
+      ? 'Could not reach the local engine. Check that the local app is running and try again.'
+      : error.message;
+  } finally {
+    processing = false;
+    updateControls();
+    renderClips();
+  }
 });
 
 showEditedButton.addEventListener('click', showEdited);
+editModes.forEach((mode) => mode.addEventListener('change', () => {
+  customInstructions.hidden = mode.value !== 'custom';
+  clearPlan();
+}));
+editNotes.addEventListener('input', clearPlan);
+smartMistakes.addEventListener('change', () => {
+  invalidateResult('Smart mistake settings changed. Create a new video to update your edit.');
+});
+captionsEnabled.addEventListener('change', () => {
+  invalidateResult('Caption settings changed. Create a new video to update your edit.');
+  updateControls();
+});
+captionStyle.addEventListener('change', () => {
+  invalidateResult('Caption settings changed. Create a new video to update your edit.');
+});
 downloadVideo.addEventListener('click', async (event) => {
   event.preventDefault();
   if (!editedUrl || downloading) return;
+  if (captionDirty || processing) {
+    captionReviewStatus.textContent = 'Update your captions before downloading.';
+    return;
+  }
   downloading = true;
   downloadVideo.setAttribute('aria-busy', 'true');
   editStatus.textContent = 'Preparing your download…';
   const videoUrl = editedUrl;
   try {
-    const response = await fetch(`${videoUrl}?download=true`);
+    const response = await fetch(`${videoUrl}&download=true`);
     if (!response.ok) throw new Error('Your video is no longer available. Please create it again.');
     const blob = await response.blob();
-    if (editedUrl !== videoUrl) throw new Error('Clips changed. Create a new video before downloading.');
+    if (editedUrl !== videoUrl || captionDirty || processing) throw new Error('Your edit changed. Update the video before downloading.');
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

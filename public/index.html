@@ -11,92 +11,59 @@
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="index.html" aria-label="Editelle home"><span class="brand-mark" aria-hidden="true">✳</span> editelle<span class="brand-dot">.</span></a>
+      <a class="brand" href="index.html" aria-label="Editelle home"><span class="brand-symbol" aria-hidden="true">e</span>editelle<span class="brand-dot">.</span></a>
+      <p class="nav-label">WORKSPACE</p>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="active" href="index.html" aria-current="page">Home</a>
-        <a href="#tools">Our tools</a>
+        <a class="active" href="index.html" aria-current="page"><span class="nav-icon icon-home" aria-hidden="true"></span>Overview</a>
+        <a href="index.html#tools"><span class="nav-icon icon-grid" aria-hidden="true"></span>Studios</a>
+        <span class="nav-group">CREATE</span>
+        <a href="ai-video-editor.html"><span class="nav-icon icon-video" aria-hidden="true"></span>Creative Studio</a>
+        <a href="ai-video-editor.html?studio=sales"><span class="nav-icon icon-shop" aria-hidden="true"></span>Sales Studio</a>
       </nav>
-      <a class="header-link" href="#tools">Explore the studio <span aria-hidden="true">↗</span></a>
+      <div class="sidebar-note"><span class="status-dot"></span><div><strong>Your creative space</strong><small>Create more. Edit less.</small></div></div>
     </div>
   </header>
 
-  <main>
-    <section class="hero wrap">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="sparkle" aria-hidden="true">✳</span> A LITTLE MORE SPACE TO CREATE</p>
-        <h1>Big ideas deserve<br><em>an easier way.</em></h1>
-        <p class="hero-description">Meet your new creative space. Thoughtful tools to help you bring your ideas to life, with a little more ease and a lot more joy.</p>
-        <a class="button button-dark" href="#tools">Explore your tools <span aria-hidden="true">↗</span></a>
-        <p class="hero-note"><span aria-hidden="true">✧</span> MADE FOR CREATORS, BY CREATORS</p>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="art-label"><span>THE CREATIVE SPACE</span><span>✳</span></div>
-        <div class="art-orbit orbit-one"></div>
-        <div class="art-orbit orbit-two"></div>
-        <div class="art-card art-card-back">
-          <div class="art-card-top"><span>YOUR IDEAS</span><span>✳</span></div>
-          <div class="art-landscape"><span class="art-sun"></span><span class="art-hill hill-one"></span><span class="art-hill hill-two"></span></div>
-          <div class="art-lines"><i></i><i></i></div>
+  <main class="dashboard">
+    <div class="dashboard-top"><span>Workspace <span aria-hidden="true">/</span> <strong>Overview</strong></span><a href="#tools">Explore studios <span aria-hidden="true">↗</span></a></div>
+    <div class="dashboard-content">
+      <section class="dashboard-hero">
+        <div class="dashboard-hero-copy">
+          <p class="hero-tag"><span class="status-dot"></span> YOUR CREATIVE WORKSPACE</p>
+          <h1>Make space<br>for <em>what’s next.</em></h1>
+          <p>From first idea to final cut, make more of the work you love.</p>
+          <div class="hero-actions"><a class="button button-light" href="ai-video-editor.html">Open Creative Studio <span aria-hidden="true">↗</span></a><a class="hero-secondary" href="ai-video-editor.html?studio=sales">Open Sales Studio <span aria-hidden="true">↗</span></a></div>
         </div>
-        <div class="art-card art-card-front">
-          <div class="art-card-top"><span>A LITTLE MAGIC</span><span>↗</span></div>
-          <div class="art-flower">✳</div>
-          <div class="art-card-caption">Made to<br><em>make more.</em></div>
-        </div>
-        <div class="art-sticker">create<br><em>with ease</em> <span>✳</span></div>
-        <div class="art-bottom">A LITTLE LESS EDITING. A LOT MORE YOU. <span>01 / 04</span></div>
-      </div>
-    </section>
-
-    <section class="tools-section" id="tools">
-      <div class="wrap">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow"><span class="sparkle" aria-hidden="true">✳</span> YOUR CREATIVE TOOLKIT</p>
-            <h2>Good things start <em>here.</em></h2>
+        <div class="hero-workspace" aria-hidden="true">
+          <div class="workspace-window">
+            <div class="window-bar"><span><i></i><i></i><i></i></span><span>EDITELLE / VIDEO</span><span>PREVIEW</span></div>
+            <div class="workspace-preview"><div class="preview-frame"><span>THE CREATIVE PROCESS</span><strong>Make it<br><em>your own.</em></strong><small>CREATE MORE. EDIT LESS.</small></div><div class="preview-side"><span>PROJECT 01</span><strong>Your next<br>great idea.</strong><div class="preview-line"></div><div class="preview-line short"></div><small>ILLUSTRATIVE PREVIEW</small></div></div>
+            <div class="workspace-timeline"><div><span>YOUR TIMELINE</span><span>00:12</span></div><div class="timeline-track"><i></i><i></i><i></i><i></i></div></div>
           </div>
-          <p>Less time figuring it out, more time making it yours. Pick a tool and let’s create something lovely.</p>
+          <div class="floating-note"><span class="status-dot"></span><div><strong>Made for your ideas</strong><small>A little less editing.</small></div></div>
         </div>
-        <div class="tool-grid">
-          <a class="tool-card" href="ai-video-editor.html">
-            <div class="tool-visual visual-video" aria-hidden="true">
-              <span class="visual-index">01 / CREATE</span>
-              <div class="video-window"><div class="video-scene"><span class="play-icon">▶</span></div><div class="video-timeline"><i></i><i></i><i></i></div></div>
-              <span class="visual-spark">✳</span>
-            </div>
-            <div class="card-content"><div class="card-heading"><h3>AI Video Editor</h3><span class="card-arrow" aria-hidden="true">↗</span></div><p>Turn your clips into content that feels like you.</p><span class="card-label">VIDEO, MADE SIMPLE</span></div>
+      </section>
+
+      <section class="dashboard-tools" id="tools">
+        <div class="dashboard-section-heading"><div><p class="eyebrow">YOUR STUDIOS <span> / 01—02</span></p><h2>Start creating.</h2><p>Choose a studio and bring your footage together.</p></div><span class="section-count">02 STUDIOS</span></div>
+        <div class="dashboard-grid">
+          <a class="dashboard-card card-video" href="ai-video-editor.html">
+            <div class="card-topline"><span>01 / VIDEO</span><span class="availability-dot"><i></i> AVAILABLE</span></div>
+            <div class="sample sample-video" aria-hidden="true"><div class="sample-video-frame"><span>EDITELLE / PREVIEW</span><strong>Stories worth<br><em>sharing.</em></strong><small>CAPTIONS, IN YOUR STYLE</small></div><div class="sample-video-timeline"><span>▶</span><i></i><i></i><i></i></div></div>
+            <div class="dashboard-card-copy"><div><h3>Creative Studio</h3><p>Bring together footage for food reviews, vlogs, and everyday stories.</p></div><span class="card-action" aria-hidden="true">↗</span></div>
+            <span class="card-link-label">Open editor <span aria-hidden="true">→</span></span>
           </a>
-          <a class="tool-card" href="tiktok-shop-studio.html">
-            <div class="tool-visual visual-shop" aria-hidden="true">
-              <span class="visual-index">02 / CREATE</span>
-              <div class="shop-phone"><div class="shop-image"><span>✳</span></div><div class="shop-lines"><i></i><i></i></div><div class="shop-button"></div></div>
-              <div class="shop-tag">made to<br><em>stand out.</em></div>
-            </div>
-            <div class="card-content"><div class="card-heading"><h3>TikTok Shop Studio</h3><span class="card-arrow" aria-hidden="true">↗</span></div><p>Make scroll-stopping product content with ease.</p><span class="card-label">YOUR PRODUCTS, IN THE SPOTLIGHT</span></div>
-          </a>
-          <a class="tool-card" href="carousel-creator.html">
-            <div class="tool-visual visual-carousel" aria-hidden="true">
-              <span class="visual-index">03 / CREATE</span>
-              <div class="carousel-sheet sheet-back"></div><div class="carousel-sheet sheet-middle"></div><div class="carousel-sheet sheet-front"><span>THE LITTLE<br>THINGS</span><strong>make it<br><em>memorable.</em></strong><small>✳ &nbsp; A STORY BY YOU</small></div>
-            </div>
-            <div class="card-content"><div class="card-heading"><h3>Carousel Creator</h3><span class="card-arrow" aria-hidden="true">↗</span></div><p>Give every idea a story worth swiping through.</p><span class="card-label">STORIES THAT FLOW</span></div>
-          </a>
-          <a class="tool-card" href="ai-content-generator.html">
-            <div class="tool-visual visual-content" aria-hidden="true">
-              <span class="visual-index">04 / CREATE</span>
-              <div class="content-paper"><div class="paper-top">A NOTE FOR YOU <span>✳</span></div><div class="paper-title">A little inspiration<br><em>goes a long way.</em></div><div class="paper-lines"><i></i><i></i><i></i></div><div class="paper-star">✧</div></div>
-            </div>
-            <div class="card-content"><div class="card-heading"><h3>AI Content Generator</h3><span class="card-arrow" aria-hidden="true">↗</span></div><p>Find the right words for whatever’s on your mind.</p><span class="card-label">A SPARK FOR EVERY IDEA</span></div>
+          <a class="dashboard-card card-shop" href="ai-video-editor.html?studio=sales">
+            <div class="card-topline"><span>02 / COMMERCE</span><span class="availability-dot"><i></i> LOCAL EDITOR</span></div>
+            <div class="sample sample-shop" aria-hidden="true"><div class="sample-shop-sheet"><span>PRODUCT STORY / 01</span><strong>A closer look<br>at the details.</strong><p>Considered design.<br>Made for every day.</p><div class="sample-shop-bottom"><span>THE EVERYDAY EDIT</span><b>↗</b></div></div><div class="sample-shop-label">PRODUCT<br><strong>SPOTLIGHT</strong><small>ILLUSTRATIVE EXAMPLE</small></div></div>
+            <div class="dashboard-card-copy"><div><h3>Sales Studio</h3><p>Bring product, UGC, and sponsored footage together in one local editor.</p></div><span class="card-action" aria-hidden="true">↗</span></div>
+            <span class="card-link-label">Open editor <span aria-hidden="true">→</span></span>
           </a>
         </div>
-      </div>
-    </section>
-    <section class="closing wrap">
-      <span class="closing-star" aria-hidden="true">✳</span>
-      <p>More room for the <em>good stuff.</em></p>
-      <span>CREATE MORE. EDIT LESS.</span>
-    </section>
+        <p class="examples-note">Both studios currently use the same local editor. Automatic moment selection and product-specific editing are not yet available. Visuals are illustrative.</p>
+      </section>
+      <footer class="dashboard-footer"><span>EDITELLE / YOUR CREATIVE SPACE</span><span>CREATE MORE. EDIT LESS.</span></footer>
+    </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-inner"><a class="brand footer-brand" href="index.html"><span class="brand-mark" aria-hidden="true">✳</span> editelle<span class="brand-dot">.</span></a><p>A little more space to create.</p><span>MADE FOR YOUR NEXT BIG IDEA &nbsp; ✳</span></div></footer>
 </body>
 </html>
