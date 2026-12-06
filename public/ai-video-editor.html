@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfbf8">
+  <meta name="description" content="Upload, arrange, and preview your clips locally in Editelle's AI Video Editor.">
+  <title>AI Video Editor — Editelle</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header"><div class="header-inner"><a class="brand" href="index.html" aria-label="Editelle home"><span class="brand-mark" aria-hidden="true">✳</span> editelle<span class="brand-dot">.</span></a><nav class="main-nav" aria-label="Main navigation"><a href="index.html">Home</a><a href="index.html#tools">Our tools</a></nav><a class="header-link" href="index.html#tools">Explore the studio <span aria-hidden="true">↗</span></a></div></header>
+  <main class="tool-page wrap">
+    <a class="back-link" href="index.html#tools"><span aria-hidden="true">←</span> All tools</a>
+    <div class="editor-heading">
+      <p class="eyebrow"><span class="sparkle" aria-hidden="true">✳</span> THE CREATIVE TOOLKIT / 01</p>
+      <h1>AI Video <em>Editor.</em></h1>
+      <p class="tool-intro">A little space for your next great video.</p>
+      <p class="editor-intro">Bring your clips together, find your favorite moments, and get ready to create.</p>
+    </div>
+    <div class="editor-layout">
+      <section class="editor-panel clips-panel" aria-labelledby="clips-heading">
+        <div class="editor-section-heading"><div><p class="editor-kicker">01 / YOUR FOOTAGE</p><h2 id="clips-heading">Your clips</h2></div><span id="clip-count" class="clip-count">0 CLIPS</span></div>
+        <div class="drop-zone" id="drop-zone">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <p class="drop-title">Drop your videos here</p>
+          <p class="drop-hint">MP4 or MOV · Select multiple files</p>
+          <label class="upload-picker"><input id="video-files" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" multiple><span>Choose files <span aria-hidden="true">↗</span></span></label>
+        </div>
+        <p class="privacy-note"><span aria-hidden="true">✳</span> Clips are processed only by the local engine on your device.</p>
+        <p id="upload-status" class="upload-status" role="status" aria-live="polite"></p>
+        <p id="empty-clips" class="empty-clips">Your clips will appear here, ready to arrange.</p>
+        <ol id="clip-list" class="clip-list" aria-label="Uploaded clips"></ol>
+      </section>
+      <div class="editor-side">
+        <section class="editor-panel preview-panel" aria-labelledby="preview-heading">
+          <div class="editor-section-heading"><div><p class="editor-kicker">02 / TAKE A LOOK</p><h2 id="preview-heading">Preview</h2></div><span class="editor-caption">YOUR CREATIVE SPACE &nbsp; ✳</span></div>
+          <div class="preview-screen">
+            <div id="preview-empty" class="preview-empty"><span aria-hidden="true">✳</span><p>Your story starts here.</p><small>Add a clip to see it come to life.</small></div>
+            <video id="video-preview" controls playsinline preload="metadata" hidden aria-label="Selected clip preview"></video>
+          </div>
+          <p id="preview-info" class="preview-info">Select a clip to preview it.</p>
+          <p id="preview-error" class="preview-error" role="alert"></p>
+          <div id="edited-result" class="edited-result" hidden>
+            <p id="duration-summary"></p>
+            <p id="result-warnings"></p>
+            <button type="button" class="editor-secondary" id="show-edited">Preview edited video</button>
+            <a class="button button-dark download-button" id="download-video" download="editelle-video.mp4">Download MP4 <span aria-hidden="true">↓</span></a>
+          </div>
+        </section>
+        <section class="editor-panel edit-panel" aria-labelledby="edit-heading">
+          <p class="editor-kicker">03 / YOUR VISION</p>
+          <h2 id="edit-heading">Tell us the idea <em>(optional)</em></h2>
+          <label class="visually-hidden" for="edit-notes">Describe your desired edit</label>
+          <textarea id="edit-notes" rows="4" placeholder="A little about the video you have in mind..."></textarea>
+          <p class="notes-hint">Notes are for your reference; they are not used by the editor yet.</p>
+          <div class="create-row"><button type="button" class="button button-dark create-button" id="create-video" disabled>Create My Video <span aria-hidden="true">↗</span></button></div>
+          <p id="engine-status" class="engine-status" role="status" aria-live="polite">Checking the local editing engine…</p>
+          <button type="button" id="check-engine" class="editor-secondary" hidden>Check connection</button>
+          <progress id="edit-progress" max="100" value="0" aria-label="Video processing progress" hidden></progress>
+          <p id="edit-status" class="engine-status" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+    </div>
+    <noscript><p class="editor-noscript">Please enable JavaScript to upload and preview clips locally.</p></noscript>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-inner"><a class="brand footer-brand" href="index.html"><span class="brand-mark" aria-hidden="true">✳</span> editelle<span class="brand-dot">.</span></a><p>A little more space to create.</p><span>MADE FOR YOUR NEXT BIG IDEA &nbsp; ✳</span></div></footer>
+  <script src="video-editor.js" defer></script>
+</body>
+</html>
